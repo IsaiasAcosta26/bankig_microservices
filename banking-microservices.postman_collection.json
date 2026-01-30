@@ -1,0 +1,606 @@
+{
+  "info": {
+    "name": "Banking Microservices - Customer + Account (End-to-End)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "customerBaseUrl",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "accountBaseUrl",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "clienteId",
+      "value": "1"
+    },
+    {
+      "key": "numeroCuenta",
+      "value": "999999"
+    },
+    {
+      "key": "movimientoId",
+      "value": "1"
+    },
+    {
+      "key": "fechaDesde",
+      "value": "2022-02-01"
+    },
+    {
+      "key": "fechaHasta",
+      "value": "2022-02-28"
+    }
+  ],
+  "item": [
+    {
+      "name": "Flow - End to End (orden recomendado)",
+      "item": [
+        {
+          "name": "01 - Clientes - Create (POST /clientes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Nuevo Cliente\",\n  \"genero\": \"M\",\n  \"edad\": 25,\n  \"identificacion\": \"ID-NUEVO-999\",\n  \"direccion\": \"Calle 1\",\n  \"telefono\": \"0999999999\",\n  \"password\": \"1234\",\n  \"estado\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.expect(json).to.have.property('clienteId');",
+                  "pm.collectionVariables.set('clienteId', String(json.clienteId));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Clientes - Get By Id (GET /clientes/{id})",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes/{{clienteId}}",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes",
+                "{{clienteId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Cuentas - Create (POST /cuentas) (depende Kafka client_view)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroCuenta\": {{numeroCuenta}},\n  \"tipoCuenta\": \"AHORROS\",\n  \"saldoInicial\": 2000,\n  \"estado\": true,\n  \"clienteId\": {{clienteId}}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Si falla con 404 por client_view, espera 1-3s y reintenta este request.",
+                  "pm.test('Status 200 (o 404 si Kafka aún no aplicó)', function () {",
+                  "  pm.expect([200, 404]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Cuentas - Get By Numero (GET /cuentas/{numeroCuenta})",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas/{{numeroCuenta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "{{numeroCuenta}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "05 - Movimientos - Create Deposito (POST /movimientos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroCuenta\": {{numeroCuenta}},\n  \"fecha\": \"2022-02-10\",\n  \"valor\": 600\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "if (json && json.movimientoId) pm.collectionVariables.set('movimientoId', String(json.movimientoId));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 - Movimientos - Create Retiro (POST /movimientos) (validación saldo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroCuenta\": {{numeroCuenta}},\n  \"fecha\": \"2022-02-11\",\n  \"valor\": -575\n}"
+            }
+          }
+        },
+        {
+          "name": "07 - Movimientos - List By Cuenta (GET /movimientos?cuenta=)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos?cuenta={{numeroCuenta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos"
+              ],
+              "query": [
+                {
+                  "key": "cuenta",
+                  "value": "{{numeroCuenta}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08 - Reportes - Estado de cuenta (GET /reportes?cliente=&fecha=)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/reportes?cliente={{clienteId}}&fecha={{fechaDesde}},{{fechaHasta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "reportes"
+              ],
+              "query": [
+                {
+                  "key": "cliente",
+                  "value": "{{clienteId}}"
+                },
+                {
+                  "key": "fecha",
+                  "value": "{{fechaDesde}},{{fechaHasta}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer Service (8081) - Clientes",
+      "item": [
+        {
+          "name": "Clientes - Create (POST /clientes)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Nuevo Cliente\",\n  \"genero\": \"M\",\n  \"edad\": 25,\n  \"identificacion\": \"ID-NUEVO-999\",\n  \"direccion\": \"Calle 1\",\n  \"telefono\": \"0999999999\",\n  \"password\": \"1234\",\n  \"estado\": true\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.expect(json).to.have.property('clienteId');",
+                  "pm.collectionVariables.set('clienteId', String(json.clienteId));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clientes - Get By Id (GET /clientes/{id})",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes/{{clienteId}}",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes",
+                "{{clienteId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Clientes - List All (GET /clientes)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Clientes - Update (PUT /clientes/{id})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes/{{clienteId}}",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes",
+                "{{clienteId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Cliente Actualizado\",\n  \"genero\": \"M\",\n  \"edad\": 26,\n  \"direccion\": \"Calle 2\",\n  \"telefono\": \"0999999998\",\n  \"estado\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Clientes - Delete (DELETE /clientes/{id})",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{customerBaseUrl}}/clientes/{{clienteId}}",
+              "host": [
+                "{{customerBaseUrl}}"
+              ],
+              "path": [
+                "clientes",
+                "{{clienteId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account Service (8082) - Cuentas",
+      "item": [
+        {
+          "name": "Cuentas - Create (POST /cuentas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroCuenta\": {{numeroCuenta}},\n  \"tipoCuenta\": \"AHORROS\",\n  \"saldoInicial\": 2000,\n  \"estado\": true,\n  \"clienteId\": {{clienteId}}\n}"
+            }
+          }
+        },
+        {
+          "name": "Cuentas - Get By Numero (GET /cuentas/{numeroCuenta})",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas/{{numeroCuenta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "{{numeroCuenta}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cuentas - List By Cliente (GET /cuentas?cliente=)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas?cliente={{clienteId}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas"
+              ],
+              "query": [
+                {
+                  "key": "cliente",
+                  "value": "{{clienteId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cuentas - Update (PUT /cuentas/{numeroCuenta})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/cuentas/{{numeroCuenta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "cuentas",
+                "{{numeroCuenta}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tipoCuenta\": \"CORRIENTE\",\n  \"estado\": true\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account Service (8082) - Movimientos",
+      "item": [
+        {
+          "name": "Movimientos - Create (POST /movimientos)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroCuenta\": {{numeroCuenta}},\n  \"fecha\": \"2022-02-10\",\n  \"valor\": 600\n}"
+            }
+          }
+        },
+        {
+          "name": "Movimientos - Get By Id (GET /movimientos/{id})",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos/{{movimientoId}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos",
+                "{{movimientoId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Movimientos - List By Cuenta (GET /movimientos?cuenta=)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos?cuenta={{numeroCuenta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos"
+              ],
+              "query": [
+                {
+                  "key": "cuenta",
+                  "value": "{{numeroCuenta}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Movimientos - Update (PUT /movimientos/{id})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{accountBaseUrl}}/movimientos/{{movimientoId}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "movimientos",
+                "{{movimientoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2022-02-12\",\n  \"valor\": 150\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account Service (8082) - Reportes",
+      "item": [
+        {
+          "name": "Reportes - Estado de cuenta (GET /reportes?cliente=&fecha=)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{accountBaseUrl}}/reportes?cliente={{clienteId}}&fecha={{fechaDesde}},{{fechaHasta}}",
+              "host": [
+                "{{accountBaseUrl}}"
+              ],
+              "path": [
+                "reportes"
+              ],
+              "query": [
+                {
+                  "key": "cliente",
+                  "value": "{{clienteId}}"
+                },
+                {
+                  "key": "fecha",
+                  "value": "{{fechaDesde}},{{fechaHasta}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

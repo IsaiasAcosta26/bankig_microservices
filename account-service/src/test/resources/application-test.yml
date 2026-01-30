@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:accountdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: sa
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        default_schema: account
+        hbm2ddl:
+          create_namespaces: true
+
+  kafka:
+    listener:
+      auto-startup: false
